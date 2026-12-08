@@ -4,6 +4,7 @@ Double-click to open (.pyw runs without a console). Standard library only (Tkint
 """
 import ctypes
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -371,7 +372,8 @@ class Console(tk.Tk):
 
     def build(self, days, output):
         # Runs off the UI thread; only touches widgets through self.after
-        py = sys.executable
+        # The PATH python, like install.bat and the tasks: pyw.exe may have opened the panel with another one
+        py = shutil.which("python") or sys.executable
         if self.stop_first.get():
             self.after(0, self.say, "Step 1/3  Stopping capture...")
             set_capture(False)
