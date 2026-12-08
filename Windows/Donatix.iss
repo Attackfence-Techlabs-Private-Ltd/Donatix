@@ -28,16 +28,13 @@ Source: "scripts\src\ti_config.json"; DestDir: "{app}\Windows\scripts\src"; Flag
 Source: "scripts\src\brand\*"; DestDir: "{app}\Windows\scripts\src\brand"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
-[Icons]
-; Control panel: start/stop the capture and generate the report with options
-Name: "{autoprograms}\Donatix"; Filename: "{app}\Windows\DonatixPanel.pyw"
-Name: "{autodesktop}\Donatix"; Filename: "{app}\Windows\DonatixPanel.pyw"
-
 [Run]
 ; Installs the missing prerequisites (Python, Wireshark, aiohttp, matplotlib) and creates the scheduled tasks
-Filename: "{app}\Windows\install.bat"; StatusMsg: "Checking prerequisites and creating scheduled tasks..."
-; Finish page prompt, ticked by default: starts the capture right away instead of at the next 5 minute trigger
-Filename: "{app}\Windows\DonatixPanel.pyw"; Parameters: "--start"; Description: "Start capturing DNS traffic now and open the Donatix console"; Flags: postinstall shellexec nowait skipifsilent
+Filename: "{app}\Windows\install.bat"; Parameters: "/setup"; StatusMsg: "Checking prerequisites and creating scheduled tasks..."
+; Opens the console as soon as everything is installed and starts the capture, instead of at the next 5 minute trigger.
+; Started with pythonw.exe itself, not the .pyw file: that needs Python registered as its app, which it may not be.
+; Runs with Setup's administrator rights, so the console does not ask for them again.
+Filename: "{code:PythonW}"; Parameters: """{app}\Windows\DonatixPanel.pyw"" --start"; StatusMsg: "Opening the Donatix console..."; Flags: nowait; Check: HavePython
 
 [UninstallRun]
 Filename: "schtasks"; Parameters: "/delete /tn DNSDataAnalytics /f"; Flags: runhidden; RunOnceId: "DNSDataAnalytics"
@@ -49,6 +46,9 @@ Filename: "schtasks"; Parameters: "/delete /tn TsharkQuery /f"; Flags: runhidden
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Windows\scripts\src\__pycache__"
+Type: files; Name: "{app}\Windows\pythonw.txt"
+Type: files; Name: "{autoprograms}\Donatix.lnk"
+Type: files; Name: "{autodesktop}\Donatix.lnk"
 
 [Code]
 const
@@ -70,4 +70,36 @@ begin
     SuppressibleMsgBox(InstallDir + ' is a source checkout, or a link to one.' + #13#10 +
            'Run Windows\install.bat from the checkout instead, or remove the ' + InstallDir + ' link first.',
            mbError, MB_OK, IDOK);
+end;
+
+// pythonw.exe of the Python install.bat set up, which it writes to pythonw.txt; '' when it did not finish
+function PythonW(Param: String): String;
+var
+  Path: AnsiString;
+begin
+  Result := '';
+  if LoadStringFromFile(ExpandConstant('{app}\Windows\pythonw.txt'), Path) then
+    Result := Trim(String(Path));
+  if not FileExists(Result) then
+    Result := '';
+end;
+
+function HavePython(): Boolean;
+begin
+  Result := PythonW('') <> '';
+end;
+
+// [Icons] would be made before install.bat runs, when the pythonw.exe to point them at is not known yet
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Panel: String;
+begin
+  if (CurStep = ssPostInstall) and HavePython() then
+  begin
+    Panel := ExpandConstant('{app}\Windows');
+    CreateShellLink(ExpandConstant('{autoprograms}\Donatix.lnk'), 'Donatix DNS threat console', PythonW(''),
+                    '"' + Panel + '\DonatixPanel.pyw"', Panel, '', 0, SW_SHOWNORMAL);
+    CreateShellLink(ExpandConstant('{autodesktop}\Donatix.lnk'), 'Donatix DNS threat console', PythonW(''),
+                    '"' + Panel + '\DonatixPanel.pyw"', Panel, '', 0, SW_SHOWNORMAL);
+  end;
 end;

@@ -15,12 +15,14 @@ for %%i in ("%~dp0..") do set "root=%%~fi"
 python --version >nul 2>&1
 if errorlevel 1 (
     echo Python is not installed. Installing...
-    call :winget Python.Python.3.11 || goto :failed
-    echo Python was installed. Close this window and run the installation again to continue.
-    pause
-    exit /b
+    rem For all users: a per-user install lands in the elevated account, so the
+    rem real user gets no PATH entry and nothing to open DonatixPanel.pyw with
+    call :winget Python.Python.3.11 --scope machine --override "/quiet InstallAllUsers=1 PrependPath=1 Include_launcher=1 AssociateFiles=1" || goto :failed
+    rem This window still has the old PATH
+    set "PATH=%ProgramFiles%\Python311;%ProgramFiles%\Python311\Scripts;%PATH%"
 )
-echo Python is already installed.
+python --version >nul 2>&1 || goto :failed
+echo Python is installed.
 
 if exist "C:\Program Files\Wireshark\tshark.exe" (
     echo Wireshark is already installed.
@@ -39,6 +41,10 @@ for %%p in (aiohttp matplotlib) do (
     )
 )
 
+rem The Python that has the packages; Setup starts the panel and makes its shortcuts with it,
+rem since a Store or launcher-less Python leaves nothing registered to open .pyw files
+python -c "import os,sys;print(os.path.join(os.path.dirname(sys.executable),'pythonw.exe'))" > "%~dp0pythonw.txt" || goto :failed
+
 rem dga_evaluate.exe only looks for its database under C:\Donatix
 if not exist C:\Donatix mklink /J C:\Donatix "%root%" >nul
 
@@ -50,7 +56,8 @@ powershell -NoProfile -Command "$s = New-ScheduledTaskSettingsSet -AllowStartIfO
 
 echo.
 echo Donatix is installed.
-pause
+rem Setup carries on by itself and opens the console; run by hand, the window stays readable
+if /i not "%~1"=="/setup" pause
 exit /b 0
 
 :winget
@@ -59,7 +66,7 @@ if errorlevel 1 (
     echo winget is not available. Install %~1 manually and run install.bat again.
     exit /b 1
 )
-winget install --id %~1 -e --accept-package-agreements --accept-source-agreements %~2
+winget install --id %~1 -e --accept-package-agreements --accept-source-agreements %2 %3 %4 %5
 exit /b
 
 :failed

@@ -373,7 +373,10 @@ class Console(tk.Tk):
     def build(self, days, output):
         # Runs off the UI thread; only touches widgets through self.after
         # The PATH python, like install.bat and the tasks: pyw.exe may have opened the panel with another one
-        py = shutil.which("python") or sys.executable
+        # but never the Microsoft Store stub, which a stale PATH can still point at
+        py = shutil.which("python")
+        if not py or "WindowsApps" in py:
+            py = sys.executable
         if self.stop_first.get():
             self.after(0, self.say, "Step 1/3  Stopping capture...")
             set_capture(False)
