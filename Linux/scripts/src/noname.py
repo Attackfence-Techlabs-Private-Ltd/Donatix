@@ -32,7 +32,8 @@ sql_command = """
                         dnsResponse text,
                         isDGA integer,
                         tiVerdict text,
-                        status integer default 0
+                        status integer default 0,
+                        created_at TIMESTAMP DEFAULT (strftime('%s', 'now'))
                     );
                 """.format(table_name)
 
@@ -63,6 +64,12 @@ for row in sys.stdin:
             "dnsResponse",
             ]
         entry = row.replace("\n", "").split(",")
+        # tsharkQuery.sh appends ipv6.dst and ipv6.src; they must come off before create_entry,
+        # which joins the last four fields into the response. IPv4 packets leave them blank.
+        if len(entry) == 22:
+            v6src, v6dst = entry.pop(), entry.pop()
+            entry[2] = entry[2] or v6dst
+            entry[4] = entry[4] or v6src
         try:
             entry_row = dbasemgmt.create_entry(conn, table_name, fields, entry)
             print(entry_row)
